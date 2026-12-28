@@ -1,0 +1,34 @@
+import "server-only";
+import { auth } from "./firebase";
+import { HttpError } from "./http";
+
+// Problems with the token itself. Anything else means we couldn't check it.
+const BAD_TOKEN = new Set([
+  "auth/argument-error",
+  "auth/id-token-expired",
+  "auth/id-token-revoked",
+  "auth/invalid-id-token",
+  "auth/user-disabled",
+  "auth/user-not-found",
+]);
+
+export const errorCode = (error: unknown) => (error as { code?: string } | null)?.code ?? "";
+
+/** The caller's uid. Requires a valid token and a verified email. */
+export async function currentUid(request: Request): Promise<string> {
+  const token = /^Bearer (.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+  if (!token) throw new HttpError(401, "Sign in to continue.");
+  const verifier = auth(); // Outside the try: a setup error isn't a bad token.
+  let claims;
+  try {
+    claims = await verifier.verifyIdToken(token);
+  } catch (error) {
+    if (BAD_TOKEN.has(errorCode(error))) {
+      throw new HttpError(401, "Your session has expired. Sign in again.");
+    }
+    console.error(error);
+    throw new HttpError(503, "Sign-in could not be checked. Try again.");
+  }
+  if (!claims.email_verified) throw new HttpError(403, "Verify your email address first.");
+  return claims.uid;
+}

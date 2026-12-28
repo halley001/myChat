@@ -1,0 +1,33 @@
+{
+  "name": "mychat",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npx -y firebase-tools@15.40.0 emulators:exec --ui --project demo-mychat \"next dev\"",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "npx -y firebase-tools@15.40.0 emulators:exec --project demo-mychat --only auth,firestore \"vitest run\"",
+    "test:e2e": "npx -y firebase-tools@15.40.0 emulators:exec --project demo-mychat --only auth,firestore \"playwright test\""
+  },
+  "dependencies": {
+    "firebase": "13.5.1",
+    "firebase-admin": "14.7.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

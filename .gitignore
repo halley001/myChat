@@ -1,11 +1,18 @@
-.venv/
-__pycache__/
-.pytest_cache/
-.env
+node_modules/
+.next/
+next-env.d.ts
+# Written by `next dev`
+AGENTS.md
+*.tsbuildinfo
+test-results/
+playwright-report/
+.env*
+!.env.example
 *-debug.log
 .firebase/
 .firebaserc
-node_modules/
+.vercel/
 # Never commit service account keys
 *service-account*.json
 *firebase-adminsdk*.json
+mychat-d123a-*.json

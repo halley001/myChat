@@ -10,7 +10,6 @@
   --error: light-dark(#b3261e, #ff9d94);
 }
 * { box-sizing: border-box; }
-[hidden] { display: none !important; }
 body { margin: 0; height: 100dvh; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
 h1, h2, p { margin: 0; }
 h1 { font-size: 1.5rem; }
@@ -32,39 +31,39 @@ button:disabled { opacity: .55; cursor: default; }
 .card form { gap: 1rem; }
 .links { display: flex; flex-wrap: wrap; justify-content: space-between; }
 
-#chat-view { height: 100%; display: grid; grid-template-columns: 20rem minmax(0, 1fr); }
+.chat { height: 100%; display: grid; grid-template-columns: 20rem minmax(0, 1fr); }
 aside { min-height: 0; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--line); }
 aside > .message { padding: 0 1rem .75rem; }
-#chat-view header { display: flex; align-items: center; gap: .5rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); background: var(--panel); }
+.chat header { display: flex; align-items: center; gap: .5rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); background: var(--panel); }
 .who { flex: 1; min-width: 0; display: grid; }
 .who > *, .preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 small, .preview { color: var(--muted); font-size: .85rem; }
-#new-chat, #composer { display: flex; gap: .5rem; padding: .75rem 1rem; }
-#conversations { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.new-chat, .composer { display: flex; gap: .5rem; padding: .75rem 1rem; }
+.conversations { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 .conversation { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .5rem; padding: .75rem 1rem; text-align: left; }
 .conversation .preview { grid-column: 1; }
 .conversation:hover, .conversation[aria-current="true"] { background: var(--bg); }
 .conversation strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge { justify-self: end; min-width: 1.4rem; padding: 0 .4rem; border-radius: 1rem; background: var(--accent); color: #fff; font-size: .8rem; text-align: center; }
 
-#thread { min-height: 0; display: flex; }
-#open-thread { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-#back { display: none; }
-#scroller { flex: 1; overflow-y: auto; padding: 1rem; }
-#older { display: block; margin: 0 auto 1rem; }
-#messages { margin: 0; padding: 0; list-style: none; display: grid; gap: .4rem; }
+.thread { min-height: 0; display: flex; }
+.open-thread { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.back { display: none; }
+.scroller { flex: 1; overflow-y: auto; overflow-anchor: none; padding: 1rem; }
+.older { display: block; margin: 0 auto 1rem; }
+.messages { margin: 0; padding: 0; list-style: none; display: grid; gap: .4rem; }
 .bubble { max-width: min(75%, 36rem); justify-self: start; padding: .5rem .8rem; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
 .bubble.mine { justify-self: end; background: var(--accent); border-color: var(--accent); color: #fff; }
 .bubble time, .bubble .retry { display: block; padding: 0; font-size: .72rem; text-align: right; }
 .bubble .retry { width: 100%; text-decoration: underline; }
 .bubble.pending { opacity: .7; }
-#seen { text-align: right; font-size: .75rem; color: var(--muted); padding-top: .2rem; }
-#open-thread > .message { padding: 0 1rem; }
-#composer { align-items: end; background: var(--panel); border-top: 1px solid var(--line); }
+.seen { text-align: right; font-size: .75rem; color: var(--muted); padding-top: .2rem; }
+.open-thread > .message { padding: 0 1rem; }
+.composer { align-items: end; background: var(--panel); border-top: 1px solid var(--line); }
 textarea { resize: none; max-height: 9rem; field-sizing: content; }
 
 @media (max-width: 700px) {
-  #chat-view { grid-template-columns: minmax(0, 1fr); }
-  #chat-view:not(.showing-thread) #thread, #chat-view.showing-thread aside { display: none; }
-  #back { display: block; }
+  .chat { grid-template-columns: minmax(0, 1fr); }
+  .chat:not(.showing-thread) .thread, .chat.showing-thread aside { display: none; }
+  .back { display: block; }
 }
