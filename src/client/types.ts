@@ -6,10 +6,11 @@ export interface Conversation {
   participants: string[];
   people: Record<string, { name: string; email: string }>;
   createdBy: string;
-  lastMessage: { text: string; senderId: string } | null;
+  lastMessage: { text: string; senderId: string; deleted?: boolean } | null;
   unread: Record<string, number>;
   lastReadAt: Record<string, Timestamp>;
   blockedBy: string[];
+  closedBy?: string[]; // Missing on chats made before accounts could be deleted.
 }
 
 export interface Message {
@@ -17,6 +18,7 @@ export interface Message {
   senderId: string;
   text: string;
   createdAt: Timestamp;
+  deleted?: boolean;
 }
 
 /** A message typed here that Firestore hasn't delivered back yet. */

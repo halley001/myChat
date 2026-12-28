@@ -71,6 +71,11 @@ test("nobody can write directly", async () => {
   expect((await ann.firestore("POST", "/conversations", forged)).status).toBe(403);
 });
 
+test("reports can't be read, even by the person who sent one", async () => {
+  expect((await ann.api("POST", `${chat}/report`, { reason: "Spam" })).status).toBe(204);
+  expect((await ann.firestore("GET", "/reports")).status).toBe(403);
+});
+
 test("rate limit records can't be read or reset", async () => {
   const record = `/rateLimits/messages_${ann.uid}`;
   expect((await ann.firestore("GET", record)).status).toBe(403);

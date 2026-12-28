@@ -14,3 +14,10 @@ export async function api<T = void>(user: User, method: string, path: string, bo
   const { detail } = await response.json().catch(() => ({}));
   throw new Error(detail ?? "Something went wrong. Try again.");
 }
+
+/** Text to show for an error thrown by `api`. */
+export function apiErrorMessage(error: unknown): string {
+  // fetch() throws a TypeError when it can't reach the server at all.
+  if (error instanceof TypeError) return "Can't connect. Check your internet connection.";
+  return (error as Error).message;
+}

@@ -12,6 +12,8 @@ export interface Limit {
 export const LOOKUPS: Limit = { name: "lookups", max: 20, seconds: 3600 };
 export const MESSAGES: Limit = { name: "messages", max: 30, seconds: 30 };
 export const UPDATES: Limit = { name: "updates", max: 120, seconds: 60 };
+export const REPORTS: Limit = { name: "reports", max: 10, seconds: 3600 };
+export const ACCOUNT: Limit = { name: "account", max: 20, seconds: 3600 };
 
 /**
  * Count one use against a per-user limit. The count lives in Firestore because
@@ -25,7 +27,7 @@ export async function enforce(limit: Limit, uid: string): Promise<void> {
     const saved = (await transaction.get(ref)).data() as { start: number; count: number } | undefined;
     const current = saved && now - saved.start < limit.seconds * 1000 ? saved : { start: now, count: 0 };
     if (current.count >= limit.max) return false;
-    transaction.set(ref, { start: current.start, count: current.count + 1 });
+    transaction.set(ref, { uid, start: current.start, count: current.count + 1 });
     return true;
   });
   if (!allowed) throw new HttpError(429, "You're doing that too often. Wait a moment.");

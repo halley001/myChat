@@ -1,7 +1,10 @@
 import { auth } from "@/server/firebase";
+import * as accountRoute from "@/app/api/account/route";
 import * as blockRoute from "@/app/api/conversations/[id]/block/route";
 import * as messagesRoute from "@/app/api/conversations/[id]/messages/route";
+import * as messageRoute from "@/app/api/conversations/[id]/messages/[messageId]/route";
 import * as readRoute from "@/app/api/conversations/[id]/read/route";
+import * as reportRoute from "@/app/api/conversations/[id]/report/route";
 import * as conversationsRoute from "@/app/api/conversations/route";
 
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
@@ -28,12 +31,16 @@ async function call(token: string | null, method: string, path: string, body?: u
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const [, , id = "", action] = path.split("/");
-  const route: Record<string, unknown> = action
-    ? { messages: messagesRoute, read: readRoute, block: blockRoute }[action]!
-    : conversationsRoute;
-  const handler = route[method] as (r: Request, c: { params: Promise<{ id: string }> }) => Promise<Response>;
-  const response = await handler(request, { params: Promise.resolve({ id }) });
+  const [, root, id = "", action, messageId = ""] = path.split("/");
+  const route: Record<string, unknown> = root === "account"
+    ? accountRoute
+    : messageId
+      ? messageRoute
+      : action
+        ? { messages: messagesRoute, read: readRoute, block: blockRoute, report: reportRoute }[action]!
+        : conversationsRoute;
+  const handler = route[method] as (r: Request, c: { params: Promise<{ id: string; messageId: string }> }) => Promise<Response>;
+  const response = await handler(request, { params: Promise.resolve({ id, messageId }) });
   const text = await response.text();
   return { status: response.status, body: text ? JSON.parse(text) : null };
 }

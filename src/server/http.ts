@@ -1,6 +1,6 @@
 import "server-only";
 import type { z } from "zod";
-import { currentUid } from "./auth";
+import { currentCaller, type Caller } from "./auth";
 import { enforce, type Limit } from "./rate-limit";
 
 export class HttpError extends Error {
@@ -12,15 +12,15 @@ export class HttpError extends Error {
   }
 }
 
-type Handler<P> = (call: { uid: string; params: P; request: Request }) => Promise<unknown>;
+type Handler<P> = (call: Caller & { params: P; request: Request }) => Promise<unknown>;
 
 /** Wrap an API handler with sign-in, rate limiting and error responses. */
 export function endpoint<P>(limit: Limit, handler: Handler<P>) {
   return async (request: Request, context: { params: Promise<P> }): Promise<Response> => {
     try {
-      const uid = await currentUid(request);
-      await enforce(limit, uid);
-      const result = await handler({ uid, params: await context.params, request });
+      const caller = await currentCaller(request);
+      await enforce(limit, caller.uid);
+      const result = await handler({ ...caller, params: await context.params, request });
       return respond(result === undefined ? 204 : 200, result);
     } catch (error) {
       if (error instanceof HttpError) return respond(error.status, { detail: error.message });

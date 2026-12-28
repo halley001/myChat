@@ -1,14 +1,15 @@
 import type { User } from "firebase/auth";
 import { collection, limit, onSnapshot, orderBy, query, type Firestore } from "firebase/firestore";
 import {
-  useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject,
+  Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject,
 } from "react";
-import { api } from "@/client/api";
+import { api, apiErrorMessage } from "@/client/api";
+import { dayLabel, timeLabel } from "@/client/dates";
 import { otherPerson, type Conversation, type Message, type Outgoing } from "@/client/types";
 import { Notice, type NoticeText } from "./Notice";
+import { ReportDialog } from "./ReportDialog";
 
 const PAGE = 50;
-const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 interface Props {
   user: User;
@@ -29,11 +30,13 @@ export function Thread(props: Props) {
   const [count, setCount] = useState(PAGE);
   const [notice, setNotice] = useState<NoticeText | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const { onScroll, jumpToEnd } = useStableScroll(scroller, [messages, outgoing]);
 
   const them = otherPerson(conversation, user.uid);
+  const closed = Boolean(conversation.closedBy?.length);
   const blocked = conversation.blockedBy.length > 0;
   const blockedByMe = conversation.blockedBy.includes(user.uid);
 
@@ -77,34 +80,40 @@ export function Thread(props: Props) {
     }
   }
 
-  async function toggleBlock() {
-    const question = `Block ${them.name}? Neither of you will be able to send messages here.`;
-    if (!blockedByMe && !confirm(question)) return;
+  async function change(method: string, path: string) {
     setBusy(true);
     setNotice(null);
     try {
-      await api(user, blockedByMe ? "DELETE" : "PUT", `/conversations/${conversation.id}/block`);
+      await api(user, method, `/conversations/${conversation.id}${path}`);
     } catch (error) {
-      const offline = error instanceof TypeError;
-      setNotice({
-        text: offline ? "Can't connect. Check your internet connection." : (error as Error).message,
-        error: true,
-      });
+      setNotice({ text: apiErrorMessage(error), error: true });
     } finally {
       setBusy(false);
     }
   }
 
+  function toggleBlock() {
+    const question = `Block ${them.name}? Neither of you will be able to send messages here.`;
+    if (blockedByMe) void change("DELETE", "/block");
+    else if (confirm(question)) void change("PUT", "/block");
+  }
+
+  function remove(message: Message) {
+    if (confirm("Delete this message for both of you?")) void change("DELETE", `/messages/${message.id}`);
+  }
+
   const last = messages.at(-1);
   const readAt = conversation.lastReadAt[them.uid];
   const seen = last?.senderId === user.uid && readAt && readAt.toMillis() >= last.createdAt.toMillis();
-  const blockNotice = blocked
-    ? {
-        text: blockedByMe
-          ? "You blocked this person. Unblock them to send messages."
-          : "Messages can't be sent in this conversation.",
-      }
-    : null;
+  const lockedNotice = closed
+    ? { text: "This person deleted their account, so you can't send messages here." }
+    : blocked
+      ? {
+          text: blockedByMe
+            ? "You blocked this person. Unblock them to send messages."
+            : "Messages can't be sent in this conversation.",
+        }
+      : null;
 
   return (
     <div className="open-thread">
@@ -114,9 +123,12 @@ export function Thread(props: Props) {
           <strong>{them.name}</strong>
           <small>{them.email}</small>
         </div>
-        <button className="link" disabled={busy} onClick={toggleBlock}>
-          {blockedByMe ? "Unblock" : "Block"}
-        </button>
+        <button className="link" onClick={() => setReporting(true)}>Report</button>
+        {!closed && (
+          <button className="link" disabled={busy} onClick={toggleBlock}>
+            {blockedByMe ? "Unblock" : "Block"}
+          </button>
+        )}
       </header>
       <div className="scroller" tabIndex={0} ref={scroller} onScroll={onScroll}>
         {messages.length >= count && (
@@ -125,32 +137,44 @@ export function Thread(props: Props) {
           </button>
         )}
         <ol className="messages" aria-live="polite">
-          {messages.map((message) => (
-            <li
-              key={message.id} data-id={message.id}
-              className={message.senderId === user.uid ? "bubble mine" : "bubble"}
-            >
-              {message.text}
-              <time dateTime={message.createdAt.toDate().toISOString()}>
-                {timeFormat.format(message.createdAt.toDate())}
-              </time>
-            </li>
-          ))}
+          {messages.map((message, index) => {
+            const mine = message.senderId === user.uid;
+            const date = message.createdAt.toDate();
+            const day = dayLabel(date);
+            const previous = messages[index - 1];
+            return (
+              <Fragment key={message.id}>
+                {(!previous || dayLabel(previous.createdAt.toDate()) !== day) && <li className="day">{day}</li>}
+                <li
+                  data-id={message.id}
+                  className={`bubble${mine ? " mine" : ""}${message.deleted ? " deleted" : ""}`}
+                >
+                  {message.deleted ? "Message deleted" : message.text}
+                  <span className="meta">
+                    {mine && !message.deleted && (
+                      <button className="delete" disabled={busy} onClick={() => remove(message)}>Delete</button>
+                    )}
+                    <time dateTime={date.toISOString()}>{timeLabel(date)}</time>
+                  </span>
+                </li>
+              </Fragment>
+            );
+          })}
           {outgoing.map((message) => (
             <li key={message.id} data-id={message.id} className="bubble mine pending">
               {message.text}
               {message.error ? (
                 <button className="retry" onClick={() => onRetry(message)}>{message.error} Try again</button>
               ) : (
-                <time>Sending…</time>
+                <span className="meta">Sending…</span>
               )}
             </li>
           ))}
         </ol>
         {seen && <p className="seen">Seen</p>}
       </div>
-      <Notice value={notice ?? blockNotice} />
-      {!blocked && (
+      <Notice value={notice ?? lockedNotice} />
+      {!blocked && !closed && (
         <form className="composer" onSubmit={submit}>
           <textarea
             ref={input} rows={1} maxLength={4000} aria-label="Message" placeholder="Message"
@@ -158,6 +182,12 @@ export function Thread(props: Props) {
           />
           <button className="primary">Send</button>
         </form>
+      )}
+      {reporting && (
+        <ReportDialog
+          user={user} conversation={conversation} name={them.name}
+          onClose={() => setReporting(false)}
+        />
       )}
     </div>
   );

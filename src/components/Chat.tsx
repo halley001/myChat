@@ -3,10 +3,11 @@ import {
   collection, doc, limit, onSnapshot, orderBy, query, where, type Firestore,
 } from "firebase/firestore";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/client/api";
+import { api, apiErrorMessage } from "@/client/api";
 import type { Conversation, Outgoing } from "@/client/types";
 import { ConversationList } from "./ConversationList";
 import type { NoticeText } from "./Notice";
+import { Settings } from "./Settings";
 import { Thread } from "./Thread";
 
 const CONVERSATION_LIMIT = 100;
@@ -19,6 +20,8 @@ interface Props {
 
 /** Everything for one signed-in user. Unmounting it forgets all of it. */
 export function Chat({ user, db, onSignOut }: Props) {
+  const [name, setName] = useState(user.displayName || user.email || "");
+  const [showSettings, setShowSettings] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [listNotice, setListNotice] = useState<NoticeText | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -98,8 +101,7 @@ export function Chat({ user, db, onSignOut }: Props) {
         await api(user, "POST", `/conversations/${conversationId}/messages`, { id, text });
         update({ sent: true });
       } catch (error) {
-        const reason = error instanceof TypeError ? "Check your connection." : (error as Error).message;
-        update({ error: `Not sent. ${reason}` });
+        update({ error: `Not sent. ${apiErrorMessage(error)}` });
       }
     });
   }
@@ -118,6 +120,7 @@ export function Chat({ user, db, onSignOut }: Props) {
     <main className={openId ? "chat showing-thread" : "chat"}>
       <ConversationList
         user={user}
+        name={name}
         // Don't show someone a chat that was opened with them but never used.
         conversations={conversations.filter(
           (c) => c.lastMessage || c.createdBy === user.uid || c.id === openId,
@@ -126,7 +129,7 @@ export function Chat({ user, db, onSignOut }: Props) {
         onOpen={openThread}
         notice={listNotice}
         setNotice={setListNotice}
-        onSignOut={onSignOut}
+        onSettings={() => setShowSettings(true)}
       />
       <section className="thread" aria-label="Conversation">
         {!openId ? (
@@ -149,6 +152,15 @@ export function Chat({ user, db, onSignOut }: Props) {
           />
         )}
       </section>
+      {showSettings && (
+        <Settings
+          user={user}
+          name={name}
+          onRenamed={setName}
+          onSignOut={onSignOut}
+          onClose={() => setShowSettings(false)}
+        />
+      )}
     </main>
   );
 }

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { db } from "@/server/firebase";
+import { auth, db } from "@/server/firebase";
 import { MESSAGES } from "@/server/rate-limit";
 import { callAs, User, wipe } from "./helpers";
 
@@ -129,4 +129,113 @@ test("a block stops both sides, and only the blocker can lift it", async () => {
   expect((await ann.send(chat)).status).toBe(403);
   await ben.api("DELETE", path);
   expect((await ann.send(chat)).status).toBe(204);
+});
+
+describe("deleting a message", () => {
+  const remove = (user: User, id: string) => user.api("DELETE", `/conversations/${chat}/messages/${id}`);
+
+  test("erases its text everywhere, and only its sender can", async () => {
+    const id = crypto.randomUUID();
+    await ann.send(chat, "regret", id);
+    expect((await remove(ben, id)).status).toBe(403);
+    expect((await remove(await User.create("Eve"), id)).status).toBe(404);
+    expect(await texts()).toEqual(["regret"]);
+    expect((await remove(ann, id)).status).toBe(204);
+    expect(await texts()).toEqual([""]);
+    expect((await stored()).lastMessage).toMatchObject({ text: "", deleted: true });
+    // A late retry of the send must not bring it back.
+    expect((await ann.send(chat, "regret", id)).status).toBe(204);
+    expect(await texts()).toEqual([""]);
+  });
+
+  test("leaves the preview alone when it wasn't the latest", async () => {
+    const id = crypto.randomUUID();
+    await ann.send(chat, "older", id);
+    await ann.send(chat, "newer");
+    await remove(ann, id);
+    expect((await stored()).lastMessage.text).toBe("newer");
+    expect((await remove(ann, crypto.randomUUID())).status).toBe(404);
+    expect((await remove(ann, "nonsense")).status).toBe(404);
+  });
+});
+
+test("a report stores the reason, who it's about and recent messages", async () => {
+  await ben.send(chat, "something nasty");
+  const path = `/conversations/${chat}/report`;
+  expect((await ann.api("POST", path, { reason: "  " })).status).toBe(422);
+  expect((await (await User.create("Eve")).api("POST", path, { reason: "Hi" })).status).toBe(404);
+  expect((await ann.api("POST", path, { reason: "Abuse" })).status).toBe(204);
+  const reports = (await db().collection("reports").get()).docs.map((d) => d.data());
+  expect(reports).toHaveLength(1);
+  expect(reports[0]).toMatchObject({
+    reporterId: ann.uid,
+    reported: { uid: ben.uid, name: "Ben", email: ben.email },
+    reason: "Abuse",
+    recentMessages: [{ senderId: ben.uid, text: "something nasty" }],
+  });
+});
+
+test("a new name reaches existing conversations", async () => {
+  await auth().updateUser(ann.uid, { displayName: "  Anna   Lee " });
+  expect((await ann.api("PUT", "/account")).status).toBe(204);
+  const { people } = await stored();
+  expect(people[ann.uid]).toEqual({ name: "Anna Lee", email: ann.email });
+  expect(people[ben.uid].name).toBe("Ben");
+});
+
+describe("deleting an account", () => {
+  test("erases that person's words, keeps the other's, and closes the chat", async () => {
+    await ann.send(chat, "ann's secret");
+    await ben.send(chat, "ben's words");
+    await ann.send(chat, "ann's last");
+    expect((await ann.api("DELETE", "/account")).status).toBe(204);
+    expect((await db().collection("rateLimits").where("uid", "==", ann.uid).get()).size).toBe(0);
+    expect((await texts()).toSorted()).toEqual(["", "", "ben's words"]);
+    const conversation = await stored();
+    expect(conversation.people[ann.uid]).toEqual({ name: "Deleted account", email: "" });
+    expect(JSON.stringify(conversation)).not.toMatch(/ann@|ann's/);
+    expect((await ben.send(chat)).status).toBe(403);
+    expect((await ann.send(chat)).status).toBe(403);
+  });
+
+  test("removes the chat completely once both people have left", async () => {
+    await ann.send(chat);
+    await ann.api("DELETE", "/account");
+    expect((await ben.api("DELETE", "/account")).status).toBe(204);
+    expect(await stored()).toBeUndefined();
+    expect(await texts()).toEqual([]);
+  });
+
+  test("handles more messages than fit in one batch", async () => {
+    const messages = db().collection("conversations").doc(chat).collection("messages");
+    const batch = db().batch();
+    for (let i = 0; i < 450; i++) {
+      batch.set(messages.doc(), { senderId: ann.uid, text: `m${i}`, createdAt: new Date() });
+    }
+    await batch.commit();
+    expect((await ann.api("DELETE", "/account")).status).toBe(204);
+    expect(new Set(await texts())).toEqual(new Set([""]));
+  });
+
+  test("needs a recent password", async () => {
+    const verify = auth().verifyIdToken.bind(auth());
+    const spy = vi.spyOn(auth(), "verifyIdToken").mockImplementation(async (token) => {
+      const claims = await verify(token);
+      return { ...claims, auth_time: claims.auth_time - 6 * 60 };
+    });
+    try {
+      expect((await ann.api("DELETE", "/account")).status).toBe(403);
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await stored()).people[ann.uid].name).toBe("Ann");
+  });
+});
+
+test("chats made before accounts could be deleted still work", async () => {
+  const { FieldValue } = await import("firebase-admin/firestore");
+  await db().collection("conversations").doc(chat).update({ closedBy: FieldValue.delete() });
+  expect((await ann.send(chat)).status).toBe(204);
+  expect((await ann.api("DELETE", "/account")).status).toBe(204);
 });

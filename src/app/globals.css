@@ -1,50 +1,58 @@
 :root {
+  /* Black and white only. Follows the device's light or dark setting. */
   color-scheme: light dark;
-  --bg: light-dark(#f3f5f4, #131716);
-  --panel: light-dark(#ffffff, #1c2220);
-  --text: light-dark(#17201d, #e6ecea);
-  --muted: light-dark(#5a6763, #9aa8a3);
-  --line: light-dark(#dbe2df, #303a37);
-  --accent: light-dark(#0b6e55, #0f7d61);
-  --accent-text: light-dark(#0b6e55, #55c9a6);
-  --error: light-dark(#b3261e, #ff9d94);
+  --bg: light-dark(#ffffff, #000000);
+  --text: light-dark(#000000, #ffffff);
+  --soft: light-dark(#f2f2f2, #1a1a1a);
+  --line: light-dark(#d9d9d9, #333333);
+  --muted: light-dark(#5c5c5c, #a6a6a6);
 }
 * { box-sizing: border-box; }
-body { margin: 0; height: 100dvh; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
+body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
 h1, h2, p { margin: 0; }
 h1 { font-size: 1.5rem; }
-h2 { font-size: 1rem; font-weight: 500; color: var(--muted); }
+h2 { font-size: 1.1rem; font-weight: 600; }
 input, textarea, button { font: inherit; color: inherit; }
-input, textarea { width: 100%; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
-:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+input, textarea { width: 100%; padding: .6rem .75rem; border: 1px solid var(--muted); border-radius: 8px; background: var(--bg); }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 button { cursor: pointer; border: 0; background: none; }
 button:disabled { opacity: .55; cursor: default; }
-.primary { padding: .6rem 1rem; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; }
-.link { padding: .4rem; color: var(--accent-text); white-space: nowrap; }
+.primary { padding: .6rem 1rem; border: 1px solid var(--text); border-radius: 8px; background: var(--text); color: var(--bg); font-weight: 600; text-align: center; text-decoration: none; }
+.primary:hover:not(:disabled) { background: var(--bg); color: var(--text); }
+.link { padding: .4rem; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
+.link:hover { text-decoration-thickness: 2px; }
 .center { margin: auto; padding: 2rem; text-align: center; color: var(--muted); }
 .message { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
 .message:empty { display: none; }
-.message.error { color: var(--error); }
+.message.error { padding: .5rem .75rem; border-left: 3px solid var(--text); background: var(--soft); color: var(--text); font-weight: 600; }
 
-.card { width: min(24rem, calc(100% - 2rem)); margin: 12vh auto 0; padding: 2rem; display: grid; gap: 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
-.card form, .card label { display: grid; gap: .35rem; }
-.card form { gap: 1rem; }
+.card { width: min(24rem, calc(100% - 2rem)); margin: 12vh auto 0; padding: 2rem; display: grid; gap: 1rem; border: 1px solid var(--line); border-radius: 14px; }
+.card form, .card label, dialog form, dialog label { display: grid; gap: .35rem; }
+.card form, dialog form { gap: 1rem; }
 .links { display: flex; flex-wrap: wrap; justify-content: space-between; }
 
-.chat { height: 100%; display: grid; grid-template-columns: 20rem minmax(0, 1fr); }
-aside { min-height: 0; display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--line); }
-aside > .message { padding: 0 1rem .75rem; }
-.chat header { display: flex; align-items: center; gap: .5rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); background: var(--panel); }
+.chat { flex: 1; min-height: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); display: grid; grid-template-columns: 20rem minmax(0, 1fr); }
+aside { min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+aside > .message { padding: .5rem 1rem; }
+.hint { padding: 1rem; color: var(--muted); font-size: .9rem; }
+.offline { padding: .5rem 1rem; background: var(--text); color: var(--bg); text-align: center; font-size: .9rem; }
+
+dialog { width: min(26rem, calc(100% - 2rem)); padding: 0; border: 1px solid var(--text); border-radius: 14px; background: var(--bg); color: var(--text); }
+dialog::backdrop { background: rgb(0 0 0 / .6); }
+dialog > * { margin: 1rem; }
+.chat header { display: flex; align-items: center; gap: .5rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
 .who { flex: 1; min-width: 0; display: grid; }
+.chat dialog header { margin: 0; }
+.chat dialog h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .who > *, .preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 small, .preview { color: var(--muted); font-size: .85rem; }
 .new-chat, .composer { display: flex; gap: .5rem; padding: .75rem 1rem; }
 .conversations { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 .conversation { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .5rem; padding: .75rem 1rem; text-align: left; }
 .conversation .preview { grid-column: 1; }
-.conversation:hover, .conversation[aria-current="true"] { background: var(--bg); }
+.conversation:hover, .conversation[aria-current="true"] { background: var(--soft); }
 .conversation strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.badge { justify-self: end; min-width: 1.4rem; padding: 0 .4rem; border-radius: 1rem; background: var(--accent); color: #fff; font-size: .8rem; text-align: center; }
+.badge { justify-self: end; min-width: 1.4rem; padding: 0 .4rem; border-radius: 1rem; background: var(--text); color: var(--bg); font-size: .8rem; text-align: center; }
 
 .thread { min-height: 0; display: flex; }
 .open-thread { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -52,14 +60,22 @@ small, .preview { color: var(--muted); font-size: .85rem; }
 .scroller { flex: 1; overflow-y: auto; overflow-anchor: none; padding: 1rem; }
 .older { display: block; margin: 0 auto 1rem; }
 .messages { margin: 0; padding: 0; list-style: none; display: grid; gap: .4rem; }
-.bubble { max-width: min(75%, 36rem); justify-self: start; padding: .5rem .8rem; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
-.bubble.mine { justify-self: end; background: var(--accent); border-color: var(--accent); color: #fff; }
-.bubble time, .bubble .retry { display: block; padding: 0; font-size: .72rem; text-align: right; }
-.bubble .retry { width: 100%; text-decoration: underline; }
+.bubble { max-width: min(75%, 36rem); justify-self: start; padding: .5rem .8rem; border-radius: 14px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble.mine { justify-self: end; background: var(--text); border-color: var(--text); color: var(--bg); }
+.bubble.deleted { background: none; border: 1px dashed var(--muted); color: var(--muted); font-style: italic; }
+.meta { display: flex; justify-content: flex-end; gap: .75rem; font-size: .75rem; }
+.delete, .retry { padding: 0; font-size: .75rem; text-decoration: underline; }
+.retry { display: block; margin-left: auto; text-align: right; }
+.day { justify-self: center; padding: .6rem 0; color: var(--muted); font-size: .8rem; }
+/* With a mouse, only offer Delete on the message being pointed at. */
+@media (hover: hover) {
+  .delete { opacity: 0; }
+  .bubble:hover .delete, .delete:focus-visible { opacity: 1; }
+}
 .bubble.pending { opacity: .7; }
 .seen { text-align: right; font-size: .75rem; color: var(--muted); padding-top: .2rem; }
-.open-thread > .message { padding: 0 1rem; }
-.composer { align-items: end; background: var(--panel); border-top: 1px solid var(--line); }
+.open-thread > .message { padding: .5rem 1rem; }
+.composer { align-items: end; border-top: 1px solid var(--line); }
 textarea { resize: none; max-height: 9rem; field-sizing: content; }
 
 @media (max-width: 700px) {

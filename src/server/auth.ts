@@ -14,8 +14,14 @@ const BAD_TOKEN = new Set([
 
 export const errorCode = (error: unknown) => (error as { code?: string } | null)?.code ?? "";
 
-/** The caller's uid. Requires a valid token and a verified email. */
-export async function currentUid(request: Request): Promise<string> {
+export interface Caller {
+  uid: string;
+  /** When they last entered their password, in ms. */
+  signedInAt: number;
+}
+
+/** Who is calling. Requires a valid token and a verified email. */
+export async function currentCaller(request: Request): Promise<Caller> {
   const token = /^Bearer (.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
   if (!token) throw new HttpError(401, "Sign in to continue.");
   const verifier = auth(); // Outside the try: a setup error isn't a bad token.
@@ -30,5 +36,5 @@ export async function currentUid(request: Request): Promise<string> {
     throw new HttpError(503, "Sign-in could not be checked. Try again.");
   }
   if (!claims.email_verified) throw new HttpError(403, "Verify your email address first.");
-  return claims.uid;
+  return { uid: claims.uid, signedInAt: claims.auth_time * 1000 };
 }

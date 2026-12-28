@@ -4,7 +4,9 @@ Private one-to-one chat. People sign up with email, verify the address, and star
 conversation by entering someone else's email.
 
 **Included:** email sign-up, verification and password reset; realtime messages; unread counts;
-"Seen" receipts; retry for failed sends; message history; blocking; desktop and phone layouts.
+"Seen" receipts; retry for failed sends; message history; deleting your own messages; blocking and
+reporting; changing your name; deleting your account; a black-and-white theme that follows the
+device's light or dark setting; desktop and phone layouts; installable on phones.
 
 ## How it works
 
@@ -96,8 +98,11 @@ real browsers (run `npx playwright install chromium` once first). GitHub runs al
   message sent and read takes about five of its database writes.
 - **Starting a chat reveals whether an email has a verified account.** Lookups are limited to 20
   per hour per user to slow down harvesting.
-- **Names are copied into a conversation when it starts.** There is no rename feature yet; adding
-  one means updating those copies.
+- **Check reports yourself.** They are saved in the `reports` collection in the Firebase console,
+  with the last 30 messages of the chat. Nothing notifies you. To ban someone, disable their
+  account under Authentication > Users.
+- **Deleting an account** erases that person's messages and name from every chat. Reports about
+  them are kept, so mention that in your privacy policy.
 
 ## Recommended next steps
 
@@ -106,9 +111,7 @@ Before a public launch:
 1. **Custom email sender** (SMTP and domain in the Firebase console). The default sender often
    lands in spam, which would block sign-ups.
 2. **App Check**, to keep scripts from using the Firebase project directly.
-3. **Account deletion and data export**, needed for privacy law and by both app stores.
-4. **Report a user**, required by both app stores for user-generated content, alongside blocking.
+3. **Privacy policy and terms**, linked from the sign-up page. Both app stores require a policy.
 
-Then mobile: make this an installable web app (PWA) with push notifications through Firebase Cloud
-Messaging, and build store apps with Expo (React Native) once they're needed. Both reuse this API
-and Firebase project.
+Then mobile: add push notifications through Firebase Cloud Messaging, and build store apps with
+Expo (React Native) once they're needed. Both reuse this API and Firebase project.

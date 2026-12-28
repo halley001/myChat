@@ -9,6 +9,7 @@ import { authErrorMessage } from "@/client/auth-errors";
 import { connect, type ClientConfig, type Firebase } from "@/client/firebase";
 import { AuthForm } from "./AuthForm";
 import { Chat } from "./Chat";
+import { OfflineBanner } from "./OfflineBanner";
 import type { NoticeText } from "./Notice";
 import { VerifyEmail } from "./VerifyEmail";
 
@@ -88,6 +89,11 @@ export function App({ config }: { config: ClientConfig }) {
         />
       );
     case "chat":
-      return <Chat key={view.user.uid} user={view.user} db={db} onSignOut={leave} />;
+      return (
+        <>
+          <OfflineBanner />
+          <Chat key={view.user.uid} user={view.user} db={db} onSignOut={leave} />
+        </>
+      );
   }
 }

@@ -13,6 +13,8 @@ const test = base.extend<{ visitor: (viewport?: { width: number; height: number 
       const page = await (await browser.newContext({ viewport })).newPage();
       page.on("pageerror", (error) => problems.push(String(error)));
       page.on("console", (message) => {
+        // Firebase probes this image when offline. The policy rightly blocks it.
+        if (message.text().includes("cleardot.gif")) return;
         if (/Content Security Policy|Hydration|hydrat/i.test(message.text())) problems.push(message.text());
       });
       page.on("dialog", (dialog) => dialog.accept());
@@ -80,7 +82,8 @@ test("two people sign up and chat, on desktop and phone", async ({ visitor }) =>
   await startChat(ann, benEmail);
   await say(ann, "Hi Ben!");
   await say(ann, "<img src=x onerror=alert(1)>");
-  await expect(bubble(ann, "onerror")).toContainText("20"); // Delivered: it has a date.
+  await expect(bubble(ann, "onerror").locator("time")).toBeVisible(); // Delivered.
+  await expect(ann.getByText("Today", { exact: true })).toHaveCount(1);
   await expect(ann.getByText("Seen", { exact: true })).toBeHidden();
 
   await expect(ben.getByLabel("2 unread")).toBeVisible();
@@ -187,6 +190,7 @@ test("sessions persist, and sign-out, sign-in and reset work", async ({ visitor 
   const email = await signUp(page, "Ann");
   await page.reload();
   await expect(page.getByText(email)).toBeVisible();
+  await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
 
   await page.getByLabel("Email").fill(email);
@@ -202,6 +206,83 @@ test("sessions persist, and sign-out, sign-in and reset work", async ({ visitor 
   await page.getByLabel("Password").fill("password123");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByLabel("Email of the person to chat with")).toBeVisible();
+});
+
+test("a deleted message disappears for both people", async ({ visitor }) => {
+  const [ann, ben] = [await visitor(), await visitor(PHONE)];
+  const [, benEmail] = await Promise.all([signUp(ann, "Ann"), signUp(ben, "Ben")]);
+  await startChat(ann, benEmail);
+  await say(ann, "regret");
+  await ben.locator(".conversation").click();
+  await expect(bubble(ben, "regret")).toBeVisible();
+  await expect(ben.getByRole("button", { name: "Delete" })).toHaveCount(0);
+  await bubble(ann, "regret").hover();
+  await ann.getByRole("button", { name: "Delete" }).click();
+  for (const page of [ann, ben]) {
+    await expect(bubble(page, "Message deleted")).toBeVisible();
+    await expect(page.getByText("regret")).toHaveCount(0);
+  }
+});
+
+test("someone can be reported", async ({ visitor }) => {
+  const [ann, ben] = [await visitor(PHONE), await visitor()];
+  const [, benEmail] = await Promise.all([signUp(ann, "Ann"), signUp(ben, "Ben")]);
+  await startChat(ann, benEmail);
+  await ann.getByRole("button", { name: "Report" }).click();
+  await ann.getByLabel("What happened?").fill("Spam");
+  await ann.getByRole("button", { name: "Send report" }).click();
+  await expect(ann.getByText("Report sent.")).toBeVisible();
+  await ann.keyboard.press("Escape");
+  await expect(ann.getByRole("dialog")).toHaveCount(0);
+});
+
+test("a name can be changed and an account deleted", async ({ visitor }) => {
+  const [ann, ben] = [await visitor(), await visitor()];
+  const [annEmail, benEmail] = await Promise.all([signUp(ann, "Ann"), signUp(ben, "Ben")]);
+  await startChat(ann, benEmail);
+  await say(ann, "remember me");
+  await ben.locator(".conversation").click();
+  await expect(bubble(ben, "remember me")).toBeVisible();
+
+  await ann.getByRole("button", { name: "Settings" }).click();
+  await ann.getByLabel("Name").fill("Anna");
+  await ann.getByRole("button", { name: "Save name" }).click();
+  await expect(ann.getByText("Name saved.")).toBeVisible();
+  await expect(ben.locator(".open-thread").getByText("Anna", { exact: true })).toBeVisible();
+
+  await ann.getByRole("button", { name: "Delete account" }).click();
+  await ann.getByLabel("Your password").fill("wrong-password");
+  await ann.getByRole("button", { name: "Delete forever" }).click();
+  await expect(ann.getByText("That password isn't right.")).toBeVisible();
+  await ann.getByLabel("Your password").fill("password123");
+  await ann.getByRole("button", { name: "Delete forever" }).click();
+  await expect(ann.getByRole("heading", { name: "Sign in" })).toBeVisible();
+
+  await expect(ben.locator(".open-thread").getByText("Deleted account")).toBeVisible();
+  await expect(ben.getByText("This person deleted their account")).toBeVisible();
+  await expect(ben.getByText("remember me")).toHaveCount(0);
+
+  await ann.getByLabel("Email").fill(annEmail);
+  await ann.getByLabel("Password").fill("password123");
+  await ann.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(ann.getByText("That email and password don't match.")).toBeVisible();
+});
+
+test("going offline is announced", async ({ visitor }) => {
+  const page = await visitor();
+  await signUp(page, "Ann");
+  await page.context().setOffline(true);
+  await expect(page.getByText("You're offline.")).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(page.getByText("You're offline.")).toBeHidden();
+});
+
+test("can be installed, and unknown pages lead back", async ({ page, request }) => {
+  const manifest = await (await request.get("/manifest.webmanifest")).json();
+  for (const icon of manifest.icons) expect((await request.get(icon.src)).ok()).toBe(true);
+  expect((await page.goto("/nowhere"))?.status()).toBe(404);
+  await page.getByRole("link", { name: "Go to myChat" }).click();
+  await expect(page.getByRole("heading", { name: "myChat" })).toBeVisible();
 });
 
 test("pages carry security headers", async ({ request }) => {
