@@ -141,15 +141,21 @@ for (const button of document.querySelectorAll("[data-sign-out]")) {
 
 // ---------- Email verification ----------
 
+async function enterChat(user) {
+  // A token issued before verification still says "unverified" for up to an
+  // hour, and Firestore and the API go by the token. Replace it first.
+  const { claims } = await user.getIdTokenResult();
+  if (!claims.email_verified) await user.getIdToken(true);
+  if (auth.currentUser === user && !me) startChat(user);
+}
+
 async function checkVerified({ quiet = false } = {}) {
   const user = auth.currentUser;
   if (!user) return;
   try {
     await user.reload();
     if (user.emailVerified) {
-      // The old token still says "unverified", so get a new one before reading.
-      await user.getIdToken(true);
-      if (auth.currentUser === user && !me) startChat(user);
+      await enterChat(user);
     } else if (!quiet) {
       say("verify-message", "Not verified yet. Open the link in the email first.", true);
     }
@@ -197,10 +203,7 @@ function startChat(user) {
       limit(CONVERSATION_LIMIT),
     ),
     (snapshot) => {
-      conversations = snapshot.docs
-        .map((doc) => ({ id: doc.id, ...doc.data() }))
-        // Don't show someone a chat that was opened with them but never used.
-        .filter((c) => c.lastMessage || c.createdBy === user.uid || c.id === openId);
+      conversations = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
       renderConversations();
       renderThread();
       markRead();
@@ -229,7 +232,9 @@ function stopChat() {
 
 function renderConversations() {
   const focused = document.activeElement?.dataset?.id;
-  $("conversations").replaceChildren(...conversations.map((conversation) => {
+  // Don't show someone a chat that was opened with them but never used.
+  const listed = conversations.filter((c) => c.lastMessage || c.createdBy === me.uid || c.id === openId);
+  $("conversations").replaceChildren(...listed.map((conversation) => {
     const button = element("button", "conversation");
     const unread = conversation.unread[me.uid];
     const last = conversation.lastMessage;
@@ -442,17 +447,18 @@ let sending = Promise.resolve();
 function deliver(conversationId, message) {
   message.failed = null;
   renderMessages();
-  sending = sending.then(() => post(conversationId, message));
+  const sender = me;
+  sending = sending.then(() => post(sender, conversationId, message));
 }
 
-async function post(conversationId, message) {
-  if (!me) return; // Signed out while this was waiting.
+async function post(sender, conversationId, message) {
+  if (me !== sender) return; // Signed out while this was waiting.
   try {
     // The id is reused on retry, so a message can't be posted twice.
     await api("POST", `/conversations/${conversationId}/messages`, { id: message.id, text: message.text });
   } catch (error) {
     message.failed = error instanceof TypeError ? "Not sent: you're offline." : `Not sent. ${error.message}`;
-    if (me) renderMessages();
+    if (me === sender) renderMessages();
   }
 }
 
@@ -486,7 +492,11 @@ onAuthStateChanged(auth, (user) => {
   if (!user) {
     show("auth-view");
   } else if (user.emailVerified) {
-    if (!me) startChat(user);
+    enterChat(user).catch((error) => {
+      console.error(error);
+      $("loading").textContent = "Couldn't sign you in. Check your connection and reload the page.";
+      show("loading");
+    });
   } else {
     $("verify-email").textContent = user.email;
     say("verify-message");
