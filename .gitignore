@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.env
+*-debug.log
+.firebase/
+.firebaserc
+node_modules/
+# Never commit service account keys
+*service-account*.json
+*firebase-adminsdk*.json

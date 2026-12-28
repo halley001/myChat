@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>myChat</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <p id="loading" class="center">Loading…</p>
+
+  <main id="auth-view" class="card" hidden>
+    <h1>myChat</h1>
+    <h2 id="auth-title">Sign in</h2>
+    <form id="auth-form">
+      <label id="name-field" hidden>Name
+        <input id="name" autocomplete="name" maxlength="60">
+      </label>
+      <label>Email
+        <input id="email" type="email" autocomplete="email" required>
+      </label>
+      <label id="password-field">Password
+        <input id="password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="auth-message" class="message" role="status"></p>
+      <button id="auth-submit" class="primary">Sign in</button>
+    </form>
+    <nav class="links">
+      <button type="button" class="link" data-mode="signin">Sign in</button>
+      <button type="button" class="link" data-mode="signup">Create an account</button>
+      <button type="button" class="link" data-mode="reset">Forgot password?</button>
+    </nav>
+  </main>
+
+  <main id="verify-view" class="card" hidden>
+    <h1>Check your email</h1>
+    <p>We sent a verification link to <strong id="verify-email"></strong>. Open it, then come back here.</p>
+    <p id="verify-message" class="message" role="status"></p>
+    <button id="verify-check" class="primary">I've verified my email</button>
+    <nav class="links">
+      <button type="button" class="link" id="verify-resend">Send the link again</button>
+      <button type="button" class="link" data-sign-out>Sign out</button>
+    </nav>
+  </main>
+
+  <main id="chat-view" hidden>
+    <aside>
+      <header>
+        <div class="who"><strong id="my-name"></strong><small id="my-email"></small></div>
+        <button type="button" class="link" data-sign-out>Sign out</button>
+      </header>
+      <form id="new-chat">
+        <input id="new-email" type="email" aria-label="Email of the person to chat with" placeholder="Start a chat by email" required>
+        <button class="primary">Chat</button>
+      </form>
+      <p id="list-message" class="message" role="status"></p>
+      <ul id="conversations" aria-label="Conversations"></ul>
+    </aside>
+    <section id="thread" aria-label="Conversation">
+      <p id="no-thread" class="center">Choose a conversation, or start one by email.</p>
+      <div id="open-thread" hidden>
+        <header>
+          <button type="button" id="back" class="link" aria-label="Back to conversations">←</button>
+          <div class="who"><strong id="their-name"></strong><small id="their-email"></small></div>
+          <button type="button" id="block" class="link"></button>
+        </header>
+        <div id="scroller" tabindex="0">
+          <button type="button" id="older" class="link" hidden>Load older messages</button>
+          <ol id="messages" aria-live="polite"></ol>
+          <p id="seen" hidden>Seen</p>
+        </div>
+        <p id="thread-message" class="message" role="status"></p>
+        <form id="composer">
+          <textarea id="text" rows="1" maxlength="4000" aria-label="Message" placeholder="Message"></textarea>
+          <button class="primary">Send</button>
+        </form>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

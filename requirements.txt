@@ -1,0 +1,4 @@
+fastapi==0.170.1
+uvicorn==0.58.0
+firebase-admin==7.8.0
+google-cloud-firestore==2.34.3
