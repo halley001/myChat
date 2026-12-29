@@ -18,11 +18,18 @@ interface Props {
   onSignOut: () => void;
 }
 
+const historyChat = () => (history.state as { chat?: string } | null)?.chat ?? null;
+
+/** Leave the open chat. The popstate listener does the rest. */
+const closeChat = () => {
+  if (historyChat()) history.back();
+};
+
 /** Everything for one signed-in user. Unmounting it forgets all of it. */
 export function Chat({ user, db, onSignOut }: Props) {
   const [name, setName] = useState(user.displayName || user.email || "");
   const [showSettings, setShowSettings] = useState(false);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [conversations, setConversations] = useState<Conversation[] | null>(null); // null: loading
   const [listNotice, setListNotice] = useState<NoticeText | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [open, setOpen] = useState<Conversation | null>(null);
@@ -38,8 +45,13 @@ export function Chat({ user, db, onSignOut }: Props) {
           orderBy("updatedAt", "desc"),
           limit(CONVERSATION_LIMIT),
         ),
-        (snapshot) =>
-          setConversations(snapshot.docs.map((d) => ({ ...(d.data() as Omit<Conversation, "id">), id: d.id }))),
+        // Without this, a confirmed empty list looks no different from the
+        // empty one Firebase reports when it can't connect.
+        { includeMetadataChanges: true },
+        (snapshot) => {
+          if (snapshot.empty && snapshot.metadata.fromCache) return;
+          setConversations(snapshot.docs.map((d) => ({ ...(d.data() as Omit<Conversation, "id">), id: d.id })));
+        },
         (error) => {
           console.error(error);
           setListNotice({ text: "Conversations couldn't be loaded. Reload the page.", error: true });
@@ -58,14 +70,24 @@ export function Chat({ user, db, onSignOut }: Props) {
       (error) => {
         console.error(error);
         setListNotice({ text: "That conversation couldn't be opened. Try again.", error: true });
-        setOpenId(null);
+        closeChat();
       },
     );
   }, [db, openId]);
 
+  // An open chat is a step in the browser's history, so Back returns to the
+  // list. That matters on phones, where the chat covers it.
+  useEffect(() => {
+    // Left over from before a reload, which starts at the list.
+    if (historyChat()) history.replaceState(null, "");
+    const onPopState = () => setOpenId(historyChat());
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
   useMarkRead(user, open?.id === openId ? open : null);
 
-  const total = conversations.reduce((sum, c) => sum + (c.unread[user.uid] ?? 0), 0);
+  const total = (conversations ?? []).reduce((sum, c) => sum + (c.unread[user.uid] ?? 0), 0);
   useEffect(() => {
     document.title = total ? `(${total}) myChat` : "myChat";
     return () => {
@@ -73,12 +95,14 @@ export function Chat({ user, db, onSignOut }: Props) {
     };
   }, [total]);
 
-  const openThread = (id: string | null) => {
+  const openChat = (id: string) => {
+    if (historyChat()) history.replaceState({ chat: id }, "");
+    else history.pushState({ chat: id }, "");
     setOpenId(id);
-    if (id !== openId) setOpen(null);
-    // Delivered messages come from Firestore from now on.
-    setOutbox((all) => all.filter((m) => !m.sent));
   };
+
+  // Delivered messages come from Firestore when a chat is opened again.
+  useEffect(() => setOutbox((all) => all.filter((m) => !m.sent)), [openId]);
 
   // One request at a time, so quick messages arrive in the order they were typed.
   const queue = useRef(Promise.resolve());
@@ -122,11 +146,11 @@ export function Chat({ user, db, onSignOut }: Props) {
         user={user}
         name={name}
         // Don't show someone a chat that was opened with them but never used.
-        conversations={conversations.filter(
+        conversations={conversations?.filter(
           (c) => c.lastMessage || c.createdBy === user.uid || c.id === openId,
         )}
         openId={openId}
-        onOpen={openThread}
+        onOpen={openChat}
         notice={listNotice}
         setNotice={setListNotice}
         onSettings={() => setShowSettings(true)}
@@ -148,7 +172,7 @@ export function Chat({ user, db, onSignOut }: Props) {
             onSend={(text) => send(openId, text)}
             onRetry={deliver}
             onDelivered={onDelivered}
-            onBack={() => openThread(null)}
+            onBack={closeChat}
           />
         )}
       </section>

@@ -33,9 +33,12 @@ const BATCH = 300;
 
 const conversationRef = (id: string) => db().collection("conversations").doc(id);
 
+/** Cut to a number of whole characters. Plain slice() can split an emoji. */
+const truncate = (text: string, length: number) => [...text].slice(0, length).join("");
+
 function person(user: UserRecord) {
   // Display names are set by the user in the browser, so cap them here.
-  const name = (user.displayName ?? "").trim().replace(/\s+/g, " ").slice(0, NAME_LENGTH);
+  const name = truncate((user.displayName ?? "").trim().replace(/\s+/g, " "), NAME_LENGTH);
   const email = user.email ?? "";
   return { name: name || email, email };
 }
@@ -106,7 +109,7 @@ export async function sendMessage(uid: string, id: string, messageId: string, te
     transaction.create(messageRef, message);
     transaction.update(
       ref,
-      "lastMessage", { ...message, id: messageId, text: text.slice(0, PREVIEW_LENGTH) },
+      "lastMessage", { ...message, id: messageId, text: truncate(text, PREVIEW_LENGTH) },
       "updatedAt", FieldValue.serverTimestamp(),
       new FieldPath("unread", recipient), FieldValue.increment(1),
     );

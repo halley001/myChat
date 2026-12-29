@@ -7,7 +7,7 @@ import { Notice, type NoticeText } from "./Notice";
 interface Props {
   user: User;
   name: string;
-  conversations: Conversation[];
+  conversations?: Conversation[]; // Missing while loading.
   openId: string | null;
   onOpen: (id: string) => void;
   notice: NoticeText | null;
@@ -53,11 +53,12 @@ export function ConversationList(props: Props) {
         <button className="primary" disabled={busy}>Chat</button>
       </form>
       <Notice value={notice} />
-      {conversations.length === 0 && (
+      {!conversations && !notice?.error && <p className="hint">Loading chats…</p>}
+      {conversations?.length === 0 && (
         <p className="hint">No chats yet. Enter someone&apos;s email above to start one.</p>
       )}
       <ul className="conversations" aria-label="Conversations">
-        {conversations.map((conversation) => {
+        {conversations?.map((conversation) => {
           const unread = conversation.unread[user.uid];
           const last = conversation.lastMessage;
           return (

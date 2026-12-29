@@ -28,6 +28,19 @@ describe("access", () => {
     expect((await una.startChat(ben.email)).status).toBe(403);
   });
 
+  test("sessions of banned people stop working at once", async () => {
+    // The emulator always checks for bans, but the real service only does so
+    // when asked, so make sure we ask.
+    const verify = vi.spyOn(auth(), "verifyIdToken");
+    try {
+      await auth().updateUser(ann.uid, { disabled: true });
+      expect((await ann.send(chat)).status).toBe(401);
+      expect(verify).toHaveBeenCalledWith(expect.any(String), true);
+    } finally {
+      verify.mockRestore();
+    }
+  });
+
   test("outsiders can't touch a conversation", async () => {
     const eve = await User.create("Eve");
     const path = `/conversations/${chat}`;
@@ -78,6 +91,14 @@ describe("messages", () => {
     expect(conversation.unread).toEqual({ [ann.uid]: 0, [ben.uid]: 2 });
     expect(conversation.lastMessage.text).toBe("x".repeat(120));
     expect((await texts()).toSorted()).toEqual(["first", "x".repeat(500)]);
+  });
+
+  test("previews and names are never cut through an emoji", async () => {
+    await ann.send(chat, "x".repeat(119) + "😀 and more");
+    expect((await stored()).lastMessage.text).toBe("x".repeat(119) + "😀");
+    await auth().updateUser(ann.uid, { displayName: "x".repeat(59) + "😀 and more" });
+    await ann.api("PUT", "/account");
+    expect((await stored()).people[ann.uid].name).toBe("x".repeat(59) + "😀");
   });
 
   test("retrying doesn't duplicate, and ids can't be reused by others", async () => {

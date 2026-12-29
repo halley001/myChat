@@ -1,7 +1,9 @@
 import type { User } from "firebase/auth";
-import { collection, limit, onSnapshot, orderBy, query, type Firestore } from "firebase/firestore";
 import {
-  Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject,
+  collection, endAt, limit, onSnapshot, orderBy, query, type Firestore, type QueryDocumentSnapshot,
+} from "firebase/firestore";
+import {
+  Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject,
 } from "react";
 import { api, apiErrorMessage } from "@/client/api";
 import { dayLabel, timeLabel } from "@/client/dates";
@@ -28,6 +30,7 @@ export function Thread(props: Props) {
   const { user, db, conversation, outgoing, draft, setDraft, onSend, onRetry, onDelivered, onBack } = props;
   const [messages, setMessages] = useState<Message[]>([]);
   const [count, setCount] = useState(PAGE);
+  const [oldest, setOldest] = useState<QueryDocumentSnapshot | null>(null);
   const [notice, setNotice] = useState<NoticeText | null>(null);
   const [busy, setBusy] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -46,12 +49,21 @@ export function Thread(props: Props) {
         query(
           collection(db, "conversations", conversation.id, "messages"),
           orderBy("createdAt", "desc"),
-          limit(count),
+          // Load the latest messages, until a new one would push out an old one
+          // that may be being read. From then on, keep everything since that one.
+          oldest ? endAt(oldest) : limit(count),
         ),
         (snapshot) => {
+          const pushedOut = oldest
+            ? []
+            : snapshot.docChanges().filter((c) => c.type === "removed").map((c) => c.doc)
+                .sort((a, b) => b.get("createdAt").toMillis() - a.get("createdAt").toMillis());
           setMessages(
-            snapshot.docs.map((d) => ({ ...(d.data() as Omit<Message, "id">), id: d.id })).reverse(),
+            [...snapshot.docs, ...pushedOut]
+              .map((d) => ({ ...(d.data() as Omit<Message, "id">), id: d.id })).reverse(),
           );
+          const last = pushedOut.at(-1);
+          if (last) setOldest(last);
           onDelivered(new Set(snapshot.docs.map((d) => d.id)));
         },
         (error) => {
@@ -59,10 +71,18 @@ export function Thread(props: Props) {
           setNotice({ text: "Messages couldn't be loaded. Reload the page.", error: true });
         },
       ),
-    [db, conversation.id, count, onDelivered],
+    [db, conversation.id, count, oldest, onDelivered],
   );
 
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    // On a touch screen this would open the keyboard over the chat.
+    if (matchMedia("(hover: hover)").matches) input.current?.focus();
+  }, []);
+
+  function loadOlder() {
+    setCount(messages.length + PAGE);
+    setOldest(null);
+  }
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
@@ -74,7 +94,10 @@ export function Thread(props: Props) {
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    // Enter can also confirm a word typed with an input method, as in Japanese.
+    // Safari only marks that key press with the old key code 229.
+    const composing = event.nativeEvent.isComposing || event.keyCode === 229;
+    if (event.key === "Enter" && !event.shiftKey && !composing) {
       event.preventDefault();
       submit();
     }
@@ -105,15 +128,15 @@ export function Thread(props: Props) {
   const last = messages.at(-1);
   const readAt = conversation.lastReadAt[them.uid];
   const seen = last?.senderId === user.uid && readAt && readAt.toMillis() >= last.createdAt.toMillis();
-  const lockedNotice = closed
-    ? { text: "This person deleted their account, so you can't send messages here." }
-    : blocked
-      ? {
-          text: blockedByMe
-            ? "You blocked this person. Unblock them to send messages."
-            : "Messages can't be sent in this conversation.",
-        }
-      : null;
+  const lockedNotice = conversation.closedBy?.includes(user.uid)
+    ? { text: "Your account deletion didn't finish. Open Settings to complete it.", error: true }
+    : closed
+      ? { text: "This person deleted their account, so you can't send messages here." }
+      : blockedByMe
+        ? { text: "You blocked this person. Unblock them to send messages." }
+        : blocked
+          ? { text: "Messages can't be sent in this conversation." }
+          : null;
 
   return (
     <div className="open-thread">
@@ -132,7 +155,7 @@ export function Thread(props: Props) {
       </header>
       <div className="scroller" tabIndex={0} ref={scroller} onScroll={onScroll}>
         {messages.length >= count && (
-          <button className="link older" onClick={() => setCount(count + PAGE)}>
+          <button className="link older" onClick={loadOlder}>
             Load older messages
           </button>
         )}
@@ -213,7 +236,7 @@ function useStableScroll(scroller: RefObject<HTMLDivElement | null>, content: un
     };
   }
 
-  useLayoutEffect(() => {
+  const restore = useCallback(() => {
     const box = scroller.current;
     if (!box) return;
     const { atEnd, id, top = 0 } = position.current;
@@ -223,7 +246,16 @@ function useStableScroll(scroller: RefObject<HTMLDivElement | null>, content: un
     }
     const item = id && box.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
     if (item) box.scrollTop = item.offsetTop - top;
-  }, content);
+  }, [scroller]);
+
+  useLayoutEffect(restore, content);
+
+  // The box also changes size, for example when a phone's keyboard opens.
+  useEffect(() => {
+    const observer = new ResizeObserver(restore);
+    if (scroller.current) observer.observe(scroller.current);
+    return () => observer.disconnect();
+  }, [scroller, restore]);
 
   return {
     onScroll,

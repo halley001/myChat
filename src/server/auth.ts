@@ -27,7 +27,9 @@ export async function currentCaller(request: Request): Promise<Caller> {
   const verifier = auth(); // Outside the try: a setup error isn't a bad token.
   let claims;
   try {
-    claims = await verifier.verifyIdToken(token);
+    // `true` also asks Firebase whether the account was disabled, deleted or
+    // signed out. Without it, a banned person's token works for up to an hour.
+    claims = await verifier.verifyIdToken(token, true);
   } catch (error) {
     if (BAD_TOKEN.has(errorCode(error))) {
       throw new HttpError(401, "Your session has expired. Sign in again.");

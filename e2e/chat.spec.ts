@@ -1,16 +1,17 @@
-import { expect, test as base, type Browser, type Page } from "@playwright/test";
+import { expect, test as base, type Browser, type BrowserContextOptions, type Page } from "@playwright/test";
 
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST;
 const project = process.env.GCLOUD_PROJECT ?? "demo-mychat";
-const PHONE = { width: 390, height: 780 };
+const DESKTOP = { viewport: { width: 1100, height: 700 } };
+const PHONE = { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true };
 
 /** Opens separate browsers, and fails the test on page errors or CSP violations. */
-const test = base.extend<{ visitor: (viewport?: { width: number; height: number }) => Promise<Page> }>({
+const test = base.extend<{ visitor: (device?: BrowserContextOptions) => Promise<Page> }>({
   visitor: async ({ browser }: { browser: Browser }, use) => {
     const problems: string[] = [];
     const pages: Page[] = [];
-    await use(async (viewport = { width: 1100, height: 700 }) => {
-      const page = await (await browser.newContext({ viewport })).newPage();
+    await use(async (device = DESKTOP) => {
+      const page = await (await browser.newContext(device)).newPage();
       page.on("pageerror", (error) => problems.push(String(error)));
       page.on("console", (message) => {
         // Firebase probes this image when offline. The policy rightly blocks it.
@@ -133,14 +134,25 @@ test("long chats keep their order, load older messages and don't jump", async ({
   await startChat(ben, annEmail);
   for (const text of fromBen) await say(ben, text);
   await expect(bubble(ann, "b25.")).toBeInViewport();
+  // Ann had the chat open all along, so nothing she loaded has gone.
+  await expect(ann.locator(".bubble")).toHaveCount(54);
+  await ann.reload();
+  await ann.locator(".conversation").click();
   await expect(ann.locator(".bubble")).toHaveCount(50);
+
+  // A new message doesn't push out the oldest one while someone reads it.
+  await expect(bubble(ann, "b25.")).toBeInViewport();
+  await bubble(ann, "a4.").scrollIntoViewIfNeeded();
+  await say(ben, "arrived");
+  await expect(bubble(ann, "arrived")).toHaveCount(1);
+  await expect(bubble(ann, "a4.")).toBeInViewport();
 
   const older = ann.getByRole("button", { name: "Load older messages" });
   await older.scrollIntoViewIfNeeded();
   await older.click();
-  await expect(ann.locator(".bubble")).toHaveCount(54);
+  await expect(ann.locator(".bubble")).toHaveCount(55);
   const shown = await ann.locator(".bubble").evaluateAll((all) => all.map((b) => b.firstChild?.textContent));
-  expect(shown).toEqual([...fromAnn, ...fromBen]);
+  expect(shown).toEqual([...fromAnn, ...fromBen, "arrived"]);
 
   // Someone reading history isn't moved when a message arrives.
   await expect(bubble(ann, "a5.")).toBeInViewport();
@@ -266,6 +278,102 @@ test("a name can be changed and an account deleted", async ({ visitor }) => {
   await ann.getByLabel("Password").fill("password123");
   await ann.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(ann.getByText("That email and password don't match.")).toBeVisible();
+});
+
+test("Back returns from a chat to the list, on a phone", async ({ visitor }) => {
+  const [ann, ben] = [await visitor(PHONE), await visitor()];
+  const [, benEmail] = await Promise.all([signUp(ann, "Ann"), signUp(ben, "Ben")]);
+  await startChat(ann, benEmail);
+  await expect(ann.getByRole("button", { name: "Block" })).toBeVisible();
+  await ann.goBack();
+  await expect(ann.locator(".conversation")).toBeVisible();
+  await ann.locator(".conversation").click();
+  await expect(ann.getByRole("button", { name: "Block" })).toBeVisible();
+  await ann.getByRole("button", { name: "Back to conversations" }).click();
+  await expect(ann.locator(".conversation")).toBeVisible();
+  await ann.goForward();
+  await expect(ann.getByRole("button", { name: "Block" })).toBeVisible();
+});
+
+test("the phone keyboard opens only on demand and hides nothing", async ({ visitor }) => {
+  const [ann, ben] = [await visitor(PHONE), await visitor()];
+  const [, benEmail] = await Promise.all([signUp(ann, "Ann"), signUp(ben, "Ben")]);
+  await startChat(ann, benEmail);
+  const input = ann.getByLabel("Message", { exact: true });
+  await expect(input).toBeVisible();
+  await expect(input).not.toBeFocused();
+  for (let i = 0; i < 14; i++) await say(ann, `line ${i}.`);
+  await expect(ann.locator(".pending")).toHaveCount(0);
+  await expect(bubble(ann, "line 13.")).toBeInViewport({ ratio: 1 });
+  await ann.setViewportSize({ width: 390, height: 420 }); // As when a keyboard opens.
+  await expect(bubble(ann, "line 13.")).toBeInViewport({ ratio: 1 });
+});
+
+test("Enter that confirms typed Japanese or Chinese doesn't send", async ({ visitor }) => {
+  const [ann, ben] = [await visitor(), await visitor()];
+  const [, benEmail] = await Promise.all([signUp(ann, "Ann"), signUp(ben, "Ben")]);
+  await startChat(ann, benEmail);
+  const input = ann.getByLabel("Message", { exact: true });
+  await input.fill("にほん");
+  // Safari reports that key press like this.
+  await input.evaluate((node) =>
+    node.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true, cancelable: true })),
+  );
+  await expect(input).toHaveValue("にほん");
+  await expect(ann.locator(".bubble")).toHaveCount(0);
+});
+
+test("a chat opens even if it's clicked while being started by email", async ({ visitor }) => {
+  const [ann, ben] = [await visitor(), await visitor()];
+  const [, benEmail] = await Promise.all([signUp(ann, "Ann"), signUp(ben, "Ben")]);
+  await startChat(ann, benEmail);
+  await say(ann, "hi");
+  await expect(ann.locator(".preview", { hasText: "hi" })).toBeVisible();
+  await ann.reload();
+  await expect(ann.locator(".conversation")).toBeVisible();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await ann.route("**/api/conversations", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await startChat(ann, benEmail);
+  await ann.locator(".conversation").click();
+  await expect(bubble(ann, "hi")).toBeVisible();
+  const answered = ann.waitForResponse("**/api/conversations");
+  release();
+  await answered;
+  await expect(ann.getByLabel("Email of the person to chat with")).toHaveValue("");
+  await expect(bubble(ann, "hi")).toBeVisible();
+});
+
+test("says chats are loading, not missing, when Firebase can't be reached", async ({ visitor }) => {
+  const page = await visitor();
+  await signUp(page, "Ann");
+  await expect(page.getByText("No chats yet.")).toBeVisible();
+  await page.route(`http://${process.env.FIRESTORE_EMULATOR_HOST}/**`, (route) => route.abort());
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
+  await page.waitForTimeout(3000); // Long enough for Firebase to give up and report an empty list.
+  await expect(page.getByText("No chats yet.")).toBeHidden();
+  await expect(page.getByText("Loading chats…")).toBeVisible();
+});
+
+test("an interrupted account deletion says so, and can be finished", async ({ visitor }) => {
+  const [ann, ben] = [await visitor(), await visitor()];
+  const [, benEmail] = await Promise.all([signUp(ann, "Ann"), signUp(ben, "Ben")]);
+  await startChat(ann, benEmail);
+  await expect(ann.getByRole("button", { name: "Block" })).toBeVisible();
+  await ann.route("**/accounts:delete**", (route) => route.abort());
+  await ann.getByRole("button", { name: "Settings" }).click();
+  await ann.getByRole("button", { name: "Delete account" }).click();
+  await ann.getByLabel("Your password").fill("password123");
+  await ann.getByRole("button", { name: "Delete forever" }).click();
+  await expect(ann.getByText("Can't connect.")).toBeVisible();
+  await expect(ann.getByText("Your account deletion didn't finish")).toBeVisible();
+  await ann.unroute("**/accounts:delete**");
+  await ann.getByRole("button", { name: "Delete forever" }).click();
+  await expect(ann.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });
 
 test("going offline is announced", async ({ visitor }) => {
